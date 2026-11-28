@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Presensi Kegiatan RSA — RSA Bojonegoro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f1f5f9; }
+    #qrReader video { border-radius: 0.75rem; object-fit: cover !important; }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: absolute; left: 0; top: 0; width: 100%; background: white; padding: 20px; }
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-24">
+
+<script>
+  // =========================================================================
+  // KONFIGURASI KONEKSI GITHUB PAGES KE GOOGLE APPS SCRIPT
+  // Ganti nilai GAS_WEBAPP_URL dengan URL Web App (/exec) milik Anda
+  // =========================================================================
+  const APP_CONFIG = {
+    GAS_WEBAPP_URL: "TEMPEL_URL_WEB_APP_GAS_ANDA_DI_SINI",
+    DEFAULT_APP_NAME: "Presensi Kegiatan RSA",
+    DEFAULT_ORG_NAME: "RSA Bojonegoro"
+  };
+</script>
+
+<!-- NOTIFIKASI TOAST -->
+<div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+<!-- HEADER APLIKASI -->
+<header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+  <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div id="headerLogoBox" class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center font-extrabold text-sm overflow-hidden shadow-sm shrink-0">
+        <span>RSA</span>
+      </div>
+      <div>
+        <h1 id="headerAppName" class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">Presensi Kegiatan RSA</h1>
+        <p id="headerOrgName" class="text-xs font-medium text-teal-700">RSA Bojonegoro</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="connectionBadge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+        <span class="w-2 h-2 rounded-full bg-amber-500"></span> Menghubungkan...
+      </span>
+      <button onclick="openAdminGate()" id="btnAdminHeader" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        <span id="btnAdminLabel">Admin</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-4 pt-5 space-y-5">
+
+  <!-- HERO BANNER (LOGO DI SEBELAH KIRI, TANPA IKON DI SEBELAH KANAN) -->
+  <section class="rounded-2xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 text-white p-5 sm:p-6 shadow-md">
+    <div class="flex items-center gap-4">
+      <div id="bannerLogoBox" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/15 border border-white/30 flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
+        <span class="font-extrabold text-xl tracking-wide">RSA</span>
+      </div>
+      <div class="space-y-1">
+        <span class="inline-block text-[11px] font-bold uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full">Sistem Presensi Digital Terintegrasi</span>
+        <h2 id="bannerTitle" class="text-xl sm:text-2xl font-extrabold leading-snug">Presensi Kegiatan RSA</h2>
+        <p id="bannerSubtitle" class="text-xs sm:text-sm text-teal-50">Pembinaan Spiritual &amp; Kegiatan Non-Spiritual — RSA Bojonegoro</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- BANNER PERINGATAN JIKA URL GAS BELUM DIISI -->
+  <div id="configWarningBanner" class="hidden rounded-xl bg-amber-50 border border-amber-300 p-4 text-xs text-amber-900">
+    <p class="font-bold text-sm mb-1">URL Google Apps Script Belum Dikonfigurasi</p>
+    <p>Buka file <strong>index.html</strong> dan isi variabel <strong>GAS_WEBAPP_URL</strong> dengan URL Web App (/exec) dari Google Apps Script Anda agar data tersimpan ke Google Sheets dan Google Drive.</p>
+  </div>
+
+  <!-- NAVIGASI TAB KARYAWAN -->
+  <nav id="employeeNav" class="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm">
+    <button onclick="switchMainTab('presensi')" id="tabBtn-presensi" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-teal-600 text-white shadow-sm transition">
+      Presensi QR
+    </button>
+    <button onclick="switchMainTab('idcard')" id="tabBtn-idcard" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition">
+      ID Card QR
+    </button>
+    <button onclick="switchMainTab('jadwal')" id="tabBtn-jadwal" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition">
+      Jadwal Kegiatan
+    </button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- HALAMAN 1: PRESENSI QR (KARYAWAN)                                     -->
+  <!-- ===================================================================== -->
+  <section id="view-presensi" class="space-y-5">
+    <!-- LANGKAH 1: PILIH KATEGORI & KEGIATAN -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+      <div class="flex items-center gap-2">
+        <span class="w-6 h-6 rounded-full bg-teal-600 text-white text-xs font-extrabold flex items-center justify-center">1</span>
+        <h3 class="text-sm font-extrabold text-slate-800 uppercase tracking-wide">Pilih Kategori &amp; Kegiatan</h3>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" onclick="selectKategori('Spiritual')" id="katBtn-Spiritual" class="p-3.5 rounded-xl border-2 border-teal-600 bg-teal-50/70 text-left transition">
+          <div class="font-extrabold text-sm text-teal-900">Spiritual</div>
+          <div class="text-xs text-teal-700 mt-0.5">8 Kegiatan Pembinaan</div>
+        </button>
+        <button type="button" onclick="selectKategori('Non-Spiritual')" id="katBtn-Non-Spiritual" class="p-3.5 rounded-xl border-2 border-slate-200 bg-white text-left hover:border-slate-300 transition">
+          <div class="font-extrabold text-sm text-slate-800">Non-Spiritual</div>
+          <div class="text-xs text-slate-500 mt-0.5">4 Kegiatan Operasional</div>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Kegiatan</label>
+          <input type="date" id="inputTanggal" onchange="updateScheduleBadge()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:border-teal-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Pilih Kegiatan</label>
+          <select id="selectKegiatan" onchange="updateScheduleBadge()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white focus:outline-none focus:border-teal-600"></select>
+        </div>
+      </div>
+
+      <div id="scheduleInfoBox" class="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+        <span id="scheduleInfoText" class="font-semibold">Jadwal: 07:30 WIB (Toleransi 30 Menit)</span>
+        <span id="scheduleStatusPill" class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-bold">Siap Presensi</span>
+      </div>
+    </div>
+
+    <!-- LANGKAH 2: IDENTITAS KARYAWAN QR 3-IN-1 -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-teal-600 text-white text-xs font-extrabold flex items-center justify-center">2</span>
+          <h3 class="text-sm font-extrabold text-slate-800 uppercase tracking-wide">Identitas Karyawan QR 3-in-1</h3>
+        </div>
+        <span class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg">Live Camera HTTPS</span>
+      </div>
+
+      <!-- TAB METODE SCAN -->
+      <div class="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
+        <button type="button" onclick="switchScanMethod('camera')" id="scanTab-camera" class="py-2 px-2 rounded-lg text-xs font-bold bg-white text-teal-700 shadow-sm">
+          Scan Kamera
+        </button>
+        <button type="button" onclick="switchScanMethod('upload')" id="scanTab-upload" class="py-2 px-2 rounded-lg text-xs font-bold text-slate-600">
+          Upload File QR
+        </button>
+        <button type="button" onclick="switchScanMethod('manual')" id="scanTab-manual" class="py-2 px-2 rounded-lg text-xs font-bold text-slate-600">
+          Nomor Unik / Nama
+        </button>
+      </div>
+
+      <!-- METODE A: LIVE CAMERA QR SCANNER -->
+      <div id="scanPanel-camera" class="space-y-3">
+        <div class="rounded-2xl bg-slate-900 text-white p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-extrabold text-teal-400">PEMINDAI QR CODE KAMERA</p>
+              <p id="cameraStatusText" class="text-[11px] text-slate-300">Tekan Mulai Kamera untuk memindai ID Card QR</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="toggleCameraFacing()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold border border-slate-700">
+                Kamera: <span id="facingLabel">Belakang</span>
+              </button>
+              <button type="button" onclick="toggleQrCamera()" id="btnToggleCamera" class="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-xs font-extrabold">
+                Mulai Kamera
+              </button>
+            </div>
+          </div>
+
+          <div id="qrReader" class="w-full max-w-md mx-auto overflow-hidden rounded-xl bg-black"></div>
+
+          <div id="cameraPlaceholder" class="py-8 text-center space-y-2 border border-dashed border-slate-700 rounded-xl">
+            <p class="text-xs text-slate-300">Arahkan kamera ke QR Code pada ID Card pegawai RSA Bojonegoro.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- METODE B: UPLOAD FILE GAMBAR QR -->
+      <div id="scanPanel-upload" class="hidden space-y-3">
+        <label class="block border-2 border-dashed border-teal-300 bg-teal-50/50 hover:bg-teal-50 rounded-2xl p-6 text-center cursor-pointer transition">
+          <input type="file" accept="image/*" onchange="handleQrFileUpload(event)" class="hidden" />
+          <p class="text-sm font-extrabold text-teal-900">Pilih Gambar ID Card QR atau Foto QR Code</p>
+          <p class="text-xs text-teal-700 mt-1">Mendukung format PNG, JPG, atau JPEG</p>
+        </label>
+      </div>
+
+      <!-- METODE C: NOMOR UNIK / PILIH NAMA -->
+      <div id="scanPanel-manual" class="hidden space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Masukkan Nomor Unik Pegawai</label>
+            <div class="flex gap-2">
+              <input type="text" id="inputManualId" placeholder="Contoh: RSA-2026-001" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold uppercase" />
+              <button type="button" onclick="verifyManualId()" class="px-4 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-extrabold hover:bg-teal-700">Cari</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Atau Pilih Nama Pegawai</label>
+            <select id="selectEmployeeDropdown" onchange="verifyDropdownEmployee()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+              <option value="">-- Pilih Nama Karyawan --</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- KARTU HASIL VERIFIKASI IDENTITAS -->
+      <div id="verifiedEmployeeCard" class="hidden rounded-2xl bg-teal-50 border-2 border-teal-500 p-4 space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-teal-700">Identitas Terverifikasi</span>
+            <h4 id="verifNama" class="text-base font-extrabold text-slate-900">-</h4>
+            <p id="verifDetail" class="text-xs font-semibold text-slate-600">-</p>
+          </div>
+          <button type="button" onclick="resetVerifiedEmployee()" class="text-xs font-bold text-rose-600 hover:underline">Ganti</button>
+        </div>
+
+        <!-- UPLOAD / AMBIL FOTO BUKTI KEHADIRAN KE GOOGLE DRIVE -->
+        <div class="bg-white rounded-xl p-3.5 border border-teal-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-extrabold text-slate-700">Foto Bukti Kehadiran (Tersimpan ke Google Drive)</label>
+            <span id="photoRequirementBadge" class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">Opsional</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer hover:bg-slate-700">
+              <input type="file" accept="image/*" capture="user" onchange="handleAttendancePhoto(event)" class="hidden" />
+              Ambil / Pilih Foto Kehadiran
+            </label>
+            <span id="photoFileName" class="text-xs text-slate-500">Belum ada foto dipilih</span>
+          </div>
+          <img id="attendancePhotoPreview" class="hidden w-28 h-28 object-cover rounded-xl border border-slate-300" alt="Pratinjau Foto" />
+        </div>
+
+        <button type="button" onclick="submitPresensi()" id="btnSubmitPresensi" class="w-full py-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-sm shadow-md transition">
+          Kirim Presensi Sekarang
+        </button>
+      </div>
+    </div>
+
+    <!-- KONFIRMASI PRESENSI MANDIRI (KARYAWAN TIDAK MELIHAT DAFTAR PESERTA LAIN) -->
+    <div id="selfReceiptBox" class="hidden rounded-2xl bg-white border-2 border-emerald-500 p-5 shadow-sm space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">Presensi Tercatat</span>
+        <span id="receiptTime" class="text-xs font-bold text-slate-500">-</span>
+      </div>
+      <h4 id="receiptNama" class="text-base font-extrabold text-slate-900">-</h4>
+      <p id="receiptKegiatan" class="text-xs font-semibold text-slate-600">-</p>
+      <p id="receiptDriveStatus" class="text-xs text-teal-700 font-medium">-</p>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- HALAMAN 2: ID CARD QR KARYAWAN (LIHAT & UNDUH SAJA)                   -->
+  <!-- ===================================================================== -->
+  <section id="view-idcard" class="hidden space-y-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+      <div>
+        <h3 class="text-base font-extrabold text-slate-900">Kartu Identitas QR Pegawai</h3>
+        <p class="text-xs text-slate-500">Pilih nama Anda untuk menampilkan dan mengunduh kartu identitas QR siap pakai.</p>
+      </div>
+
+      <select id="selectCardEmployee" onchange="renderEmployeeIdCard()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+        <option value="">-- Pilih Nama Pegawai --</option>
+      </select>
+
+      <div id="idCardPreviewWrapper" class="hidden flex flex-col items-center gap-4 pt-2">
+        <canvas id="idCardCanvas" width="660" height="1060" class="w-full max-w-[300px] rounded-2xl shadow-lg border border-slate-200"></canvas>
+        <button type="button" onclick="downloadIdCardPng()" class="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold shadow">
+          Unduh Kartu Identitas (PNG)
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- HALAMAN 3: JADWAL KEGIATAN                                            -->
+  <!-- ===================================================================== -->
+  <section id="view-jadwal" class="hidden space-y-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+      <h3 class="text-base font-extrabold text-slate-900">Jadwal Kegiatan Spiritual &amp; Non-Spiritual</h3>
+      <div id="jadwalListContainer" class="divide-y divide-slate-100"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- HALAMAN 4: PANEL ADMIN (LAPORAN, KUSTOMISASI KARTU, KARYAWAN, LOGO)   -->
+  <!-- ===================================================================== -->
+  <section id="view-admin" class="hidden space-y-5">
+    <div class="bg-slate-900 text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="text-base font-extrabold">Panel Administrator RSA</h3>
+        <p class="text-xs text-slate-300">Seluruh laporan kehadiran, kustomisasi ID Card, data pegawai, dan pengaturan Logo RSA.</p>
+      </div>
+      <button type="button" onclick="logoutAdmin()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-extrabold">
+        Keluar Admin
+      </button>
+    </div>
+
+    <!-- SUB-NAVIGASI ADMIN -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white p-1.5 rounded-2xl border border-slate-200">
+      <button onclick="switchAdminTab('laporan')" id="admTab-laporan" class="py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 text-white">Laporan Absensi</button>
+      <button onclick="switchAdminTab('kustomisasi')" id="admTab-kustomisasi" class="py-2 px-3 rounded-xl text-xs font-bold text-slate-600">Kustomisasi ID Card</button>
+      <button onclick="switchAdminTab('karyawan')" id="admTab-karyawan" class="py-2 px-3 rounded-xl text-xs font-bold text-slate-600">Data Karyawan</button>
+      <button onclick="switchAdminTab('pengaturan')" id="admTab-pengaturan" class="py-2 px-3 rounded-xl text-xs font-bold text-slate-600">Pengaturan &amp; Logo</button>
+    </div>
+
+    <!-- ADMIN TAB 1: LAPORAN ABSENSI -->
+    <div id="admView-laporan" class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h4 class="text-sm font-extrabold text-slate-900">Rekapitulasi Kehadiran Pegawai</h4>
+        <div class="flex gap-2">
+          <button type="button" onclick="loadAdminReport()" class="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-bold">Muat Ulang Data</button>
+          <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold">Cetak Laporan</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <select id="filterReportKategori" onchange="renderReportTable()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold">
+          <option value="">Semua Kategori</option>
+          <option value="Spiritual">Spiritual</option>
+          <option value="Non-Spiritual">Non-Spiritual</option>
+        </select>
+        <input type="date" id="filterReportTanggal" onchange="renderReportTable()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold" />
+        <input type="text" id="filterReportSearch" oninput="renderReportTable()" placeholder="Cari nama atau unit..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold" />
+      </div>
+
+      <div id="printArea" class="overflow-x-auto">
+        <div class="hidden print:flex items-center gap-3 border-b-2 border-slate-800 pb-3 mb-4">
+          <img id="printLogoImg" class="w-12 h-12 object-contain hidden" alt="Logo" />
+          <div>
+            <h2 class="text-base font-extrabold uppercase" id="printOrgTitle">RSA BOJONEGORO</h2>
+            <p class="text-xs">Laporan Resmi Presensi Kegiatan Spiritual &amp; Non-Spiritual</p>
+          </div>
+        </div>
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-100 border-b border-slate-300 text-slate-700">
+              <th class="p-2.5 font-extrabold">Tanggal &amp; Waktu</th>
+              <th class="p-2.5 font-extrabold">Nama Pegawai</th>
+              <th class="p-2.5 font-extrabold">Unit</th>
+              <th class="p-2.5 font-extrabold">Kegiatan</th>
+              <th class="p-2.5 font-extrabold">Status</th>
+              <th class="p-2.5 font-extrabold">Foto Drive</th>
+            </tr>
+          </thead>
+          <tbody id="reportTableBody" class="divide-y divide-slate-200">
+            <tr><td colspan="6" class="p-4 text-center text-slate-500">Memuat data laporan...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ADMIN TAB 2: KUSTOMISASI KARTU IDENTITAS QR -->
+    <div id="admView-kustomisasi" class="hidden bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <h4 class="text-sm font-extrabold text-slate-900">Studio Kustomisasi Kartu Identitas QR</h4>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Warna Utama Kartu</label>
+            <input type="color" id="inputCardAccent" value="#0f766e" onchange="renderAdminPreviewCard()" class="w-full h-10 rounded-xl border border-slate-300 cursor-pointer" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Subjudul Kartu Identitas</label>
+            <input type="text" id="inputCardSubtitle" value="KARTU IDENTITAS PRESENSI PEGAWAI" oninput="renderAdminPreviewCard()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold" />
+          </div>
+          <button type="button" onclick="saveAdminSettings()" class="px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-extrabold hover:bg-teal-700">
+            Simpan Desain Kartu
+          </button>
+        </div>
+        <div class="flex flex-col items-center">
+          <canvas id="adminCardPreviewCanvas" width="660" height="1060" class="w-full max-w-[260px] rounded-2xl shadow border border-slate-200"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMIN TAB 3: DATA KARYAWAN -->
+    <div id="admView-karyawan" class="hidden bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <h4 class="text-sm font-extrabold text-slate-900">Kelola Master Data Karyawan</h4>
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+        <input type="text" id="empIdInput" placeholder="Nomor Unik (RSA-2026-004)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold uppercase" />
+        <input type="text" id="empNamaInput" placeholder="Nama Lengkap & Gelar" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold uppercase" />
+        <input type="text" id="empUnitInput" placeholder="Unit / Bagian" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold" />
+        <input type="text" id="empJabatanInput" placeholder="Jabatan" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold" />
+      </div>
+      <button type="button" onclick="saveEmployeeData()" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-extrabold">
+        Simpan Data Karyawan
+      </button>
+      <div id="adminEmployeeList" class="divide-y divide-slate-200 text-xs pt-2"></div>
+    </div>
+
+    <!-- ADMIN TAB 4: PENGATURAN & UPLOAD LOGO RSA -->
+    <div id="admView-pengaturan" class="hidden bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <h4 class="text-sm font-extrabold text-slate-900">Pengaturan Aplikasi, Upload Logo RSA &amp; Sinkronisasi</h4>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Nama Aplikasi Web (Tampil di Header &amp; Banner)</label>
+          <input type="text" id="setAppName" value="Presensi Kegiatan RSA" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Nama Instansi</label>
+          <input type="text" id="setOrgName" value="RSA Bojonegoro" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Upload Logo RSA (Header, Banner Kiri, ID Card &amp; Laporan)</label>
+          <input type="file" accept="image/*" onchange="handleLogoUpload(event)" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-teal-50 file:text-teal-700" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Ubah Kata Sandi Admin (Kosongkan jika tetap)</label>
+          <input type="password" id="setNewPassword" placeholder="Minimal 4 karakter" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold" />
+        </div>
+      </div>
+
+      <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+        <input type="checkbox" id="setRequirePhoto" class="rounded text-teal-600" />
+        Wajibkan unggah foto kehadiran ke Google Drive saat presensi
+      </label>
+
+      <div class="flex flex-wrap gap-3 pt-2">
+        <button type="button" onclick="saveAdminSettings()" class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold">
+          Simpan Semua Pengaturan
+        </button>
+        <button type="button" onclick="triggerDatabaseSetup()" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold">
+          Sinkronkan Sheet &amp; Folder Google Drive
+        </button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- MODAL LOGIN ADMIN -->
+<div id="adminLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl">
+    <h3 class="text-base font-extrabold text-slate-900">Masuk Panel Admin</h3>
+    <p class="text-xs text-slate-500">Masukkan kata sandi Administrator untuk mengakses laporan absensi dan pengaturan aplikasi.</p>
+    <input type="password" id="adminPasswordInput" onkeydown="if(event.key==='Enter') submitAdminLogin()" placeholder="Kata sandi Admin (default: admin2026)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+    <div class="flex justify-end gap-2">
+      <button type="button" onclick="closeAdminGate()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Batal</button>
+      <button type="button" onclick="submitAdminLogin()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Masuk</button>
+    </div>
+  </div>
+</div>
+
+<!-- ELEMEN BANTU TERSEMBUNYI UNTUK RENDER QR CODE -->
+<div id="hiddenQrGenerator" class="hidden"></div>
+
+<script>
+  let state = {
+    kategori: "Spiritual",
+    activities: [],
+    employees: [],
+    settings: {
+      appName: APP_CONFIG.DEFAULT_APP_NAME,
+      orgName: APP_CONFIG.DEFAULT_ORG_NAME,
+      logoDataUrl: "",
+      cardAccentColor: "#0f766e",
+      cardSubtitle: "KARTU IDENTITAS PRESENSI PEGAWAI",
+      requirePhoto: "false"
+    },
+    verifiedEmployee: null,
+    attendancePhotoBase64: "",
+    pendingLogoBase64: "",
+    adminPassword: "",
+    isAdminLoggedIn: false,
+    reportRecords: [],
+    html5QrScanner: null,
+    isCameraRunning: false,
+    cameraFacingMode: "environment"
+  };
+
+  function showToast(msg, type = "success") {
+    const container = document.getElementById("toastContainer");
+    const el = document.createElement("div");
+    const colors = type === "error"
+      ? "bg-rose-600 text-white"
+      : type === "warning"
+      ? "bg-amber-600 text-white"
+      : "bg-emerald-600 text-white";
+    el.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs font-bold transition transform`;
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+
+  async function callGasApi(payload) {
+    const url = APP_CONFIG.GAS_WEBAPP_URL;
+    if (!url || url.includes("TEMPEL_URL")) {
+      document.getElementById("configWarningBanner").classList.remove("hidden");
+      throw new Error("URL Google Apps Script belum diisi pada index.html.");
+    }
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    return await response.json();
+  }
+
+  window.addEventListener("DOMContentLoaded", async () => {
+    const today = new Date().toISOString().split("T")[0];
+    document.getElementById("inputTanggal").value = today;
+
+    if (!APP_CONFIG.GAS_WEBAPP_URL || APP_CONFIG.GAS_WEBAPP_URL.includes("TEMPEL_URL")) {
+      document.getElementById("configWarningBanner").classList.remove("hidden");
+      updateConnectionBadge(false, "Mode Lokal");
+      loadFallbackData();
+      return;
+    }
+
+    try {
+      const res = await callGasApi({ action: "getInitData" });
+      if (res.status === "success") {
+        state.settings = Object.assign(state.settings, res.settings || {});
+        state.employees = res.employees || [];
+        state.activities = res.activities || [];
+        updateConnectionBadge(true, "Terhubung Google Sheets");
+        applySettingsToUi();
+        populateDropdowns();
+        checkUrlQrParameter();
+      }
+    } catch (err) {
+      updateConnectionBadge(false, "Gagal Terhubung");
+      showToast(err.message, "error");
+      loadFallbackData();
+    }
+  });
+
+  function loadFallbackData() {
+    state.activities = [
+      { kategori: "Spiritual", nama: "BACA AL QURAN (SELASA - KAMIS - SABTU)", jadwal: "07:30", toleransi: 30 },
+      { kategori: "Spiritual", nama: "SHOLAT DHUHA BERJAMAAH", jadwal: "08:00", toleransi: 30 },
+      { kategori: "Non-Spiritual", nama: "APEL PAGI PEGAWAI RSA", jadwal: "07:15", toleransi: 15 }
+    ];
+    state.employees = [
+      { id: "RSA-2026-001", nama: "DR. AHMAD FAUZI, SP.PD", unit: "Komite Medik", jabatan: "Dokter Spesialis" }
+    ];
+    applySettingsToUi();
+    populateDropdowns();
+  }
+
+  function updateConnectionBadge(connected, label) {
+    const badge = document.getElementById("connectionBadge");
+    badge.classList.remove("hidden", "bg-amber-100", "text-amber-800", "bg-emerald-100", "text-emerald-800");
+    badge.classList.add(connected ? "bg-emerald-100" : "bg-amber-100", connected ? "text-emerald-800" : "text-amber-800");
+    badge.innerHTML = `<span class="w-2 h-2 rounded-full ${connected ? "bg-emerald-500" : "bg-amber-500"}"></span> ${label}`;
+  }
+
+  function applySettingsToUi() {
+    const s = state.settings;
+    document.getElementById("headerAppName").textContent = s.appName;
+    document.getElementById("headerOrgName").textContent = s.orgName;
+    document.getElementById("bannerTitle").textContent = s.appName;
+    document.getElementById("bannerSubtitle").textContent = `Pembinaan Spiritual & Kegiatan Non-Spiritual — ${s.orgName}`;
+    document.getElementById("printOrgTitle").textContent = s.orgName;
+
+    document.getElementById("setAppName").value = s.appName;
+    document.getElementById("setOrgName").value = s.orgName;
+    document.getElementById("inputCardAccent").value = s.cardAccentColor || "#0f766e";
+    document.getElementById("inputCardSubtitle").value = s.cardSubtitle || "KARTU IDENTITAS PRESENSI PEGAWAI";
+    document.getElementById("setRequirePhoto").checked = s.requirePhoto === "true";
+
+    const reqBadge = document.getElementById("photoRequirementBadge");
+    if (s.requirePhoto === "true") {
+      reqBadge.textContent = "Wajib";
+      reqBadge.className = "text-[11px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700";
+    } else {
+      reqBadge.textContent = "Opsional";
+      reqBadge.className = "text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600";
+    }
+
+    if (s.logoDataUrl) {
+      document.getElementById("headerLogoBox").innerHTML = `<img src="${s.logoDataUrl}" class="w-full h-full object-contain bg-white p-0.5" alt="Logo RSA" />`;
+      document.getElementById("bannerLogoBox").innerHTML = `<img src="${s.logoDataUrl}" class="w-full h-full object-contain bg-white p-1.5" alt="Logo RSA" />`;
+      const printImg = document.getElementById("printLogoImg");
+      printImg.src = s.logoDataUrl;
+      printImg.classList.remove("hidden");
+    }
+  }
+
+  function populateDropdowns() {
+    selectKategori(state.kategori);
+
+    const empSelects = [document.getElementById("selectEmployeeDropdown"), document.getElementById("selectCardEmployee")];
+    empSelects.forEach(sel => {
+      sel.innerHTML = `<option value="">-- Pilih Nama Pegawai --</option>`;
+      state.employees.forEach(emp => {
+        const opt = document.createElement("option");
+        opt.value = emp.id;
+        opt.textContent = `${emp.nama} (${emp.id})`;
+        sel.appendChild(opt);
+      });
+    });
+
+    const jadwalBox = document.getElementById("jadwalListContainer");
+    jadwalBox.innerHTML = state.activities.map(act => `
+      <div class="py-3 flex items-center justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${act.kategori === "Spiritual" ? "bg-teal-100 text-teal-800" : "bg-amber-100 text-amber-800"}">${act.kategori}</span>
+          <p class="text-xs sm:text-sm font-bold text-slate-800 mt-1">${act.nama}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <p class="text-xs font-extrabold text-teal-700">${act.jadwal} WIB</p>
+          <p class="text-[11px] text-slate-500">Toleransi ${act.toleransi} mnt</p>
+        </div>
+      </div>
+    `).join("");
+
+    renderAdminEmployeeList();
+  }
+
+  function selectKategori(kat) {
+    state.kategori = kat;
+    ["Spiritual", "Non-Spiritual"].forEach(k => {
+      const btn = document.getElementById(`katBtn-${k}`);
+      if (k === kat) {
+        btn.className = "p-3.5 rounded-xl border-2 border-teal-600 bg-teal-50/70 text-left transition";
+      } else {
+        btn.className = "p-3.5 rounded-xl border-2 border-slate-200 bg-white text-left hover:border-slate-300 transition";
+      }
+    });
+
+    const sel = document.getElementById("selectKegiatan");
+    const filtered = state.activities.filter(a => a.kategori === kat);
+    sel.innerHTML = filtered.map(a => `<option value="${a.nama}">${a.nama}</option>`).join("");
+    updateScheduleBadge();
+  }
+
+  function updateScheduleBadge() {
+    const namaKeg = document.getElementById("selectKegiatan").value;
+    const act = state.activities.find(a => a.nama === namaKeg);
+    if (!act) return;
+    document.getElementById("scheduleInfoText").textContent = `Jadwal: ${act.jadwal} WIB (Toleransi ${act.toleransi} Menit)`;
+  }
+
+  function switchMainTab(tab) {
+    if (tab !== "presensi" && state.isCameraRunning) stopQrCamera();
+    ["presensi", "idcard", "jadwal", "admin"].forEach(t => {
+      document.getElementById(`view-${t}`).classList.add("hidden");
+      const btn = document.getElementById(`tabBtn-${t}`);
+      if (btn) btn.className = "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition";
+    });
+    document.getElementById(`view-${tab}`).classList.remove("hidden");
+    const activeBtn = document.getElementById(`tabBtn-${tab}`);
+    if (activeBtn) activeBtn.className = "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-teal-600 text-white shadow-sm transition";
+  }
+
+  function switchScanMethod(method) {
+    if (method !== "camera" && state.isCameraRunning) stopQrCamera();
+    ["camera", "upload", "manual"].forEach(m => {
+      document.getElementById(`scanPanel-${m}`).classList.add("hidden");
+      document.getElementById(`scanTab-${m}`).className = "py-2 px-2 rounded-lg text-xs font-bold text-slate-600";
+    });
+    document.getElementById(`scanPanel-${method}`).classList.remove("hidden");
+    document.getElementById(`scanTab-${method}`).className = "py-2 px-2 rounded-lg text-xs font-bold bg-white text-teal-700 shadow-sm";
+  }
+
+  // =========================================================================
+  // PEMINDAI QR CODE LIVE CAMERA (BERJALAN LANCAR DI GITHUB PAGES HTTPS)
+  // =========================================================================
+  async function toggleQrCamera() {
+    if (state.isCameraRunning) {
+      await stopQrCamera();
+    } else {
+      await startQrCamera();
+    }
+  }
+
+  async function toggleCameraFacing() {
+    state.cameraFacingMode = state.cameraFacingMode === "environment" ? "user" : "environment";
+    document.getElementById("facingLabel").textContent = state.cameraFacingMode === "environment" ? "Belakang" : "Depan";
+    if (state.isCameraRunning) {
+      await stopQrCamera();
+      await startQrCamera();
+    }
+  }
+
+  async function startQrCamera() {
+    const statusEl = document.getElementById("cameraStatusText");
+    const btnEl = document.getElementById("btnToggleCamera");
+    const placeholder = document.getElementById("cameraPlaceholder");
+
+    try {
+      if (!state.html5QrScanner) {
+        state.html5QrScanner = new Html5Qrcode("qrReader");
+      }
+      placeholder.classList.add("hidden");
+      statusEl.textContent = "Membuka kamera...";
+
+      await state.html5QrScanner.start(
+        { facingMode: state.cameraFacingMode },
+        { fps: 12, qrbox: { width: 220, height: 220 } },
+        (decodedText) => {
+          processScannedQrValue(decodedText);
+          stopQrCamera();
+        },
+        () => {}
+      );
+
+      state.isCameraRunning = true;
+      btnEl.textContent = "Hentikan";
+      btnEl.className = "px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-extrabold";
+      statusEl.textContent = "Kamera aktif. Arahkan ke QR Code ID Card.";
+    } catch (err) {
+      placeholder.classList.remove("hidden");
+      statusEl.textContent = "Kamera tidak dapat diakses: " + (err.message || err);
+      showToast("Pastikan izin kamera diizinkan pada browser.", "error");
+    }
+  }
+
+  async function stopQrCamera() {
+    if (state.html5QrScanner && state.isCameraRunning) {
+      try {
+        await state.html5QrScanner.stop();
+      } catch (e) {}
+    }
+    state.isCameraRunning = false;
+    document.getElementById("btnToggleCamera").textContent = "Mulai Kamera";
+    document.getElementById("btnToggleCamera").className = "px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-xs font-extrabold";
+    document.getElementById("cameraPlaceholder").classList.remove("hidden");
+    document.getElementById("cameraStatusText").textContent = "Kamera berhenti.";
+  }
+
+  function handleQrFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        if (code && code.data) {
+          processScannedQrValue(code.data);
+        } else {
+          showToast("QR Code tidak terbaca pada gambar tersebut.", "error");
+        }
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function processScannedQrValue(rawText) {
+    let extractedId = String(rawText || "").trim();
+    if (extractedId.includes("?qr=")) {
+      extractedId = extractedId.split("?qr=")[1].split("&")[0];
+    } else if (extractedId.includes("|")) {
+      extractedId = extractedId.split("|")[0].trim();
+    }
+    const found = state.employees.find(e => e.id.toUpperCase() === extractedId.toUpperCase());
+    if (found) {
+      setVerifiedEmployee(found);
+      showToast(`QR Code ${found.nama} berhasil diverifikasi.`);
+    } else {
+      showToast(`ID Pegawai "${extractedId}" tidak terdaftar.`, "error");
+    }
+  }
+
+  function checkUrlQrParameter() {
+    const params = new URLSearchParams(window.location.search);
+    const qrParam = params.get("qr");
+    if (qrParam) processScannedQrValue(qrParam);
+  }
+
+  function verifyManualId() {
+    const val = document.getElementById("inputManualId").value.trim().toUpperCase();
+    const found = state.employees.find(e => e.id.toUpperCase() === val);
+    if (found) setVerifiedEmployee(found);
+    else showToast("Nomor unik pegawai tidak ditemukan.", "error");
+  }
+
+  function verifyDropdownEmployee() {
+    const id = document.getElementById("selectEmployeeDropdown").value;
+    const found = state.employees.find(e => e.id === id);
+    if (found) setVerifiedEmployee(found);
+  }
+
+  function setVerifiedEmployee(emp) {
+    state.verifiedEmployee = emp;
+    document.getElementById("verifNama").textContent = emp.nama;
+    document.getElementById("verifDetail").textContent = `${emp.id} • ${emp.unit} (${emp.jabatan})`;
+    document.getElementById("verifiedEmployeeCard").classList.remove("hidden");
+  }
+
+  function resetVerifiedEmployee() {
+    state.verifiedEmployee = null;
+    state.attendancePhotoBase64 = "";
+    document.getElementById("verifiedEmployeeCard").classList.add("hidden");
+    document.getElementById("attendancePhotoPreview").classList.add("hidden");
+    document.getElementById("photoFileName").textContent = "Belum ada foto dipilih";
+  }
+
+  function handleAttendancePhoto(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    document.getElementById("photoFileName").textContent = file.name;
+    compressImageFile(file, 720, 0.78, (dataUrl) => {
+      state.attendancePhotoBase64 = dataUrl;
+      const prev = document.getElementById("attendancePhotoPreview");
+      prev.src = dataUrl;
+      prev.classList.remove("hidden");
+    });
+  }
+
+  function compressImageFile(file, maxWidth, quality, callback) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        callback(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function submitPresensi() {
+    if (!state.verifiedEmployee) {
+      showToast("Verifikasi identitas karyawan terlebih dahulu.", "error");
+      return;
+    }
+    if (state.settings.requirePhoto === "true" && !state.attendancePhotoBase64) {
+      showToast("Foto bukti kehadiran wajib diunggah.", "error");
+      return;
+    }
+
+    const btn = document.getElementById("btnSubmitPresensi");
+    btn.disabled = true;
+    btn.textContent = "Menyimpan ke Google Sheets & Drive...";
+
+    try {
+      const payload = {
+        action: "submitAttendance",
+        id: state.verifiedEmployee.id,
+        nama: state.verifiedEmployee.nama,
+        unit: state.verifiedEmployee.unit,
+        jabatan: state.verifiedEmployee.jabatan,
+        kategori: state.kategori,
+        kegiatan: document.getElementById("selectKegiatan").value,
+        tanggal: document.getElementById("inputTanggal").value,
+        statusWaktu: "Tepat Waktu",
+        photoBase64: state.attendancePhotoBase64
+      };
+
+      const res = await callGasApi(payload);
+      if (res.status === "success") {
+        showToast(res.message);
+        document.getElementById("selfReceiptBox").classList.remove("hidden");
+        document.getElementById("receiptTime").textContent = `${res.record.tanggal} • ${res.record.waktuWib}`;
+        document.getElementById("receiptNama").textContent = `${res.record.nama} (${res.record.id})`;
+        document.getElementById("receiptKegiatan").textContent = `${res.record.kategori} — ${res.record.kegiatan}`;
+        document.getElementById("receiptDriveStatus").textContent = res.record.photoDriveUrl !== "-"
+          ? "Foto bukti kehadiran berhasil diunggah ke Google Drive."
+          : "Presensi tercatat tanpa lampiran foto.";
+        resetVerifiedEmployee();
+      } else {
+        showToast(res.message, "warning");
+      }
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Kirim Presensi Sekarang";
+    }
+  }
+
+  // =========================================================================
+  // RENDER ID CARD QR (LIHAT & UNDUH UNTUK KARYAWAN)
+  // =========================================================================
+  function generateQrDataUrl(text) {
+    return new Promise((resolve) => {
+      const container = document.getElementById("hiddenQrGenerator");
+      container.innerHTML = "";
+      new QRCode(container, { text: text, width: 320, height: 320, correctLevel: QRCode.CorrectLevel.H });
+      setTimeout(() => {
+        const canvas = container.querySelector("canvas");
+        resolve(canvas ? canvas.toDataURL("image/png") : "");
+      }, 60);
+    });
+  }
+
+  async function drawIdCardOnCanvas(canvasId, emp) {
+    const canvas = document.getElementById(canvasId);
+    const ctx = canvas.getContext("2d");
+    const accent = state.settings.cardAccentColor || "#0f766e";
+    const subtitle = state.settings.cardSubtitle || "KARTU IDENTITAS PRESENSI PEGAWAI";
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 660, 1060);
+
+    // Header Kartu
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 0, 660, 270);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 26px Plus Jakarta Sans, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.settings.orgName.toUpperCase(), 330, 85);
+
+    ctx.font = "600 18px Plus Jakarta Sans, sans-serif";
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillText(subtitle.toUpperCase(), 330, 125);
+
+    // Logo RSA jika tersedia
+    if (state.settings.logoDataUrl) {
+      await new Promise((resolve) => {
+        const logoImg = new Image();
+        logoImg.onload = () => {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(330, 215, 52, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.drawImage(logoImg, 290, 175, 80, 80);
+          resolve();
+        };
+        logoImg.onerror = resolve;
+        logoImg.src = state.settings.logoDataUrl;
+      });
+    }
+
+    // Data Pegawai
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "800 30px Plus Jakarta Sans, sans-serif";
+    ctx.fillText(emp.nama, 330, 355);
+
+    ctx.fillStyle = accent;
+    ctx.font = "700 22px Plus Jakarta Sans, sans-serif";
+    ctx.fillText(emp.unit, 330, 398);
+
+    ctx.fillStyle = "#475569";
+    ctx.font = "600 20px Plus Jakarta Sans, sans-serif";
+    ctx.fillText(emp.jabatan, 330, 434);
+
+    // QR Code
+    const qrUrl = await generateQrDataUrl(emp.id);
+    if (qrUrl) {
+      await new Promise((resolve) => {
+        const qrImg = new Image();
+        qrImg.onload = () => {
+          ctx.drawImage(qrImg, 170, 490, 320, 320);
+          resolve();
+        };
+        qrImg.src = qrUrl;
+      });
+    }
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "800 26px Plus Jakarta Sans, sans-serif";
+    ctx.fillText(emp.id, 330, 865);
+
+    ctx.fillStyle = "#64748b";
+    ctx.font = "600 16px Plus Jakarta Sans, sans-serif";
+    ctx.fillText("PINDAI QR CODE INI UNTUK PRESENSI KEGIATAN", 330, 910);
+  }
+
+  async function renderEmployeeIdCard() {
+    const id = document.getElementById("selectCardEmployee").value;
+    const wrapper = document.getElementById("idCardPreviewWrapper");
+    if (!id) {
+      wrapper.classList.add("hidden");
+      return;
+    }
+    const emp = state.employees.find(e => e.id === id);
+    if (!emp) return;
+    wrapper.classList.remove("hidden");
+    await drawIdCardOnCanvas("idCardCanvas", emp);
+  }
+
+  function downloadIdCardPng() {
+    const id = document.getElementById("selectCardEmployee").value;
+    const emp = state.employees.find(e => e.id === id);
+    const canvas = document.getElementById("idCardCanvas");
+    const link = document.createElement("a");
+    link.download = `IDCard_QR_${emp ? emp.nama.replace(/\s+/g, "_") : "RSA"}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  }
+
+  // =========================================================================
+  // PANEL ADMIN
+  // =========================================================================
+  function openAdminGate() {
+    if (state.isAdminLoggedIn) {
+      switchMainTab("admin");
+      return;
+    }
+    document.getElementById("adminLoginModal").classList.remove("hidden");
+  }
+
+  function closeAdminGate() {
+    document.getElementById("adminLoginModal").classList.add("hidden");
+  }
+
+  async function submitAdminLogin() {
+    const pass = document.getElementById("adminPasswordInput").value;
+    if (!pass) return;
+    try {
+      const res = await callGasApi({ action: "adminLogin", password: pass });
+      if (res.status === "success") {
+        state.isAdminLoggedIn = true;
+        state.adminPassword = pass;
+        closeAdminGate();
+        document.getElementById("employeeNav").classList.add("hidden");
+        document.getElementById("btnAdminLabel").textContent = "Mode Admin";
+        switchMainTab("admin");
+        loadAdminReport();
+        renderAdminPreviewCard();
+        showToast("Berhasil masuk ke Panel Admin.");
+      } else {
+        showToast(res.message, "error");
+      }
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function logoutAdmin() {
+    state.isAdminLoggedIn = false;
+    state.adminPassword = "";
+    document.getElementById("employeeNav").classList.remove("hidden");
+    document.getElementById("btnAdminLabel").textContent = "Admin";
+    switchMainTab("presensi");
+  }
+
+  function switchAdminTab(tab) {
+    ["laporan", "kustomisasi", "karyawan", "pengaturan"].forEach(t => {
+      document.getElementById(`admView-${t}`).classList.add("hidden");
+      document.getElementById(`admTab-${t}`).className = "py-2 px-3 rounded-xl text-xs font-bold text-slate-600";
+    });
+    document.getElementById(`admView-${tab}`).classList.remove("hidden");
+    document.getElementById(`admTab-${tab}`).className = "py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 text-white";
+    if (tab === "kustomisasi") renderAdminPreviewCard();
+  }
+
+  async function loadAdminReport() {
+    try {
+      const res = await callGasApi({ action: "getAdminReport", password: state.adminPassword });
+      if (res.status === "success") {
+        state.reportRecords = res.records || [];
+        renderReportTable();
+      }
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function renderReportTable() {
+    const kat = document.getElementById("filterReportKategori").value;
+    const tgl = document.getElementById("filterReportTanggal").value;
+    const q = document.getElementById("filterReportSearch").value.toLowerCase();
+
+    const filtered = state.reportRecords.filter(r => {
+      if (kat && r.kategori !== kat) return false;
+      if (tgl && r.tanggal !== tgl) return false;
+      if (q && !r.nama.toLowerCase().includes(q) && !r.unit.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const tbody = document.getElementById("reportTableBody");
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-500">Belum ada data kehadiran yang sesuai filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(r => `
+      <tr>
+        <td class="p-2.5 whitespace-nowrap">${r.tanggal}<br><span class="text-slate-500">${r.waktuWib}</span></td>
+        <td class="p-2.5 font-bold text-slate-900">${r.nama}<br><span class="text-[11px] text-slate-500">${r.id}</span></td>
+        <td class="p-2.5">${r.unit}</td>
+        <td class="p-2.5"><span class="font-bold text-teal-700">[${r.kategori}]</span> ${r.kegiatan}</td>
+        <td class="p-2.5"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">${r.statusWaktu}</span></td>
+        <td class="p-2.5">
+          ${r.photoDriveUrl && r.photoDriveUrl !== "-"
+            ? `<a href="${r.photoDriveUrl}" target="_blank" class="text-teal-700 font-bold underline">Lihat Foto</a>`
+            : `<span class="text-slate-400">-</span>`}
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  async function renderAdminPreviewCard() {
+    state.settings.cardAccentColor = document.getElementById("inputCardAccent").value;
+    state.settings.cardSubtitle = document.getElementById("inputCardSubtitle").value;
+    const sampleEmp = state.employees[0] || { id: "RSA-2026-001", nama: "CONTOH PEGAWAI RSA", unit: "Unit Pelayanan", jabatan: "Staf" };
+    await drawIdCardOnCanvas("adminCardPreviewCanvas", sampleEmp);
+  }
+
+  function handleLogoUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    compressImageFile(file, 320, 0.9, (dataUrl) => {
+      state.pendingLogoBase64 = dataUrl;
+      state.settings.logoDataUrl = dataUrl;
+      applySettingsToUi();
+      showToast("Logo siap disimpan. Klik Simpan Semua Pengaturan.");
+    });
+  }
+
+  async function saveAdminSettings() {
+    try {
+      const payload = {
+        action: "saveSettings",
+        password: state.adminPassword,
+        appName: document.getElementById("setAppName").value,
+        orgName: document.getElementById("setOrgName").value,
+        cardAccentColor: document.getElementById("inputCardAccent").value,
+        cardSubtitle: document.getElementById("inputCardSubtitle").value,
+        requirePhoto: document.getElementById("setRequirePhoto").checked,
+        newAdminPassword: document.getElementById("setNewPassword").value,
+        logoBase64: state.pendingLogoBase64
+      };
+      const res = await callGasApi(payload);
+      if (res.status === "success") {
+        if (payload.newAdminPassword) state.adminPassword = payload.newAdminPassword;
+        state.pendingLogoBase64 = "";
+        showToast(res.message);
+      } else {
+        showToast(res.message, "error");
+      }
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  async function triggerDatabaseSetup() {
+    try {
+      const res = await callGasApi({ action: "setupDatabase" });
+      showToast(res.message || "Sinkronisasi selesai.");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function renderAdminEmployeeList() {
+    const box = document.getElementById("adminEmployeeList");
+    box.innerHTML = state.employees.map(emp => `
+      <div class="py-2.5 flex items-center justify-between gap-2">
+        <div>
+          <p class="font-bold text-slate-900">${emp.nama} <span class="text-teal-700">(${emp.id})</span></p>
+          <p class="text-slate-500">${emp.unit} — ${emp.jabatan}</p>
+        </div>
+        <button type="button" onclick="deleteEmployeeData('${emp.id}')" class="text-rose-600 font-bold hover:underline">Hapus</button>
+      </div>
+    `).join("");
+  }
+
+  async function saveEmployeeData() {
+    try {
+      const res = await callGasApi({
+        action: "saveEmployee",
+        password: state.adminPassword,
+        id: document.getElementById("empIdInput").value,
+        nama: document.getElementById("empNamaInput").value,
+        unit: document.getElementById("empUnitInput").value,
+        jabatan: document.getElementById("empJabatanInput").value
+      });
+      if (res.status === "success") {
+        showToast(res.message);
+        const initRes = await callGasApi({ action: "getInitData" });
+        state.employees = initRes.employees || [];
+        populateDropdowns();
+      } else {
+        showToast(res.message, "error");
+      }
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  async function deleteEmployeeData(id) {
+    try {
+      const res = await callGasApi({ action: "deleteEmployee", password: state.adminPassword, id: id });
+      if (res.status === "success") {
+        showToast(res.message);
+        state.employees = state.employees.filter(e => e.id !== id);
+        populateDropdowns();
+      }
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+</script>
+</body>
+</html>
